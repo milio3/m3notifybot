@@ -13,7 +13,7 @@ class Settings(BaseSettings):
 
     # Metadatos del proyecto
     PROJECT_NAME: str = "m3notifybot"
-    VERSION: ClassVar[str] = "0.1.2"
+    VERSION: ClassVar[str] = "0.2.0"
     DEBUG: bool = False
 
     # Telegram
