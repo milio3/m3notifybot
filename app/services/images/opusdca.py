@@ -1,5 +1,7 @@
 """Plantilla visual sobria en 4 bloques para el resumen diario de OpusDCA."""
 
+import re
+
 from pydantic import BaseModel, Field
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -52,10 +54,7 @@ class DatosOpusDCAResumen(BaseModel):
     sesion_activa: bool = True
     sesion_codigo: str | None = Field(default=None, max_length=40)
     capa_activa: str | None = Field(default=None, max_length=16)
-    wap_usdc: float | None = Field(default=None, ge=0)
-    proximo_tp_usdc: float | None = Field(default=None, ge=0)
-    proximo_tp_capa: str | None = Field(default=None, max_length=24)
-    proximo_tp_distancia_pct: float | None = None
+    total_capas: int | None = Field(default=None, ge=1, le=99)
     pnl_realizado_usdc: float | None = None
     pnl_variacion_usdc: float | None = None
     pnl_variacion_desde: str | None = Field(default=None, max_length=32)
@@ -159,10 +158,17 @@ def _dibujar_icono_tendencia(
     draw.line(((x + 25) * S, y * S, (x + 25) * S, (y + 6) * S), fill=col, width=int(2.4 * S))
 
 
-def _dibujar_icono_capas(draw: ImageDraw.ImageDraw, cx: int, y: int) -> None:
+def _dibujar_icono_capas(
+    draw: ImageDraw.ImageDraw,
+    cx: int,
+    y: int,
+    *,
+    color_top: str = ICONO_CLARO,
+    color_line: str = TEXTO_SECUNDARIO,
+) -> None:
     """Tres rombos apilados centrados horizontalmente en cx."""
-    col_top = _hex_rgba(ICONO_CLARO)
-    col_line = _hex_rgba(TEXTO_SECUNDARIO)
+    col_top = _hex_rgba(color_top)
+    col_line = _hex_rgba(color_line)
     w, h = 15 * S, 6 * S
     cx_s = cx * S
     cy_s = (y + 7) * S
@@ -332,16 +338,7 @@ def _dibujar_hero_precio(
     color_acento_div = ROJO_SUAVE if en_negativo else ESMERALDA_SUAVE
     _dibujar_icono_tendencia(draw, 42, 144, color_tend, bajista=en_negativo)
     f_lbl = _f("bold", 20)
-    f_par = _f("semibold", 15)
     draw.text((78 * S, 142 * S), "PRECIO ACTUAL", font=f_lbl, fill=_hex_rgba("#C5D0D9"), anchor="la")
-    w_lbl, _ = medir_texto(draw, "PRECIO ACTUAL", f_lbl)
-    draw.text(
-        (78 * S + w_lbl + 12 * S, 146 * S),
-        f"· {datos.simbolo.strip().upper()}",
-        font=f_par,
-        fill=_hex_rgba(TEXTO_APAGADO),
-        anchor="la",
-    )
 
     # Cifra protagonista
     f_precio = _f("bold", 78)
@@ -358,29 +355,12 @@ def _dibujar_hero_precio(
         anchor="ls",
     )
 
-    # Cápsula derecha (distancia a TP o símbolo del par)
-    tri_abajo = False
-    if datos.sesion_activa and datos.capa_activa and datos.proximo_tp_distancia_pct is not None:
-        dist_val = round(float(datos.proximo_tp_distancia_pct), 2)
-        txt_badge = fmt_pct(datos.proximo_tp_distancia_pct, con_signo=True)
-        if dist_val < 0:
-            color_badge, fondo_badge, borde_badge = ROJO_SOBRIO, PNL_NEG_FONDO, PNL_NEG_BORDE
-            tri_abajo = True
-        else:
-            color_badge, fondo_badge, borde_badge = ESMERALDA, PNL_POS_FONDO, PNL_POS_BORDE
-        con_triangulo = True
-    else:
-        txt_badge = datos.simbolo.strip().upper()
-        color_badge = TEXTO_SECUNDARIO
-        fondo_badge = TARJETA_FONDO
-        borde_badge = TARJETA_BORDE
-        con_triangulo = False
-
+    # Cápsula derecha con el par
+    txt_badge = datos.simbolo.strip().upper()
     f_badge = _f("bold", 19)
     w_b, _ = medir_texto(draw, txt_badge, f_badge)
     pad_x = 16 * S
-    tri_w = 18 * S if con_triangulo else 0
-    badge_w = pad_x * 2 + tri_w + w_b
+    badge_w = pad_x * 2 + w_b
     badge_h = 42 * S
     bx_der = 678 * S
     bx_izq = bx_der - badge_w
@@ -389,29 +369,31 @@ def _dibujar_hero_precio(
     draw.rounded_rectangle(
         (bx_izq, by_top, bx_der, by_top + badge_h),
         radius=21 * S,
-        fill=_hex_rgba(fondo_badge),
-        outline=_hex_rgba(borde_badge),
+        fill=_hex_rgba(TARJETA_FONDO),
+        outline=_hex_rgba(TARJETA_BORDE),
         width=int(1.5 * S),
     )
-    if con_triangulo:
-        tx = bx_izq + pad_x
-        cy = by_top + badge_h / 2
-        if tri_abajo:
-            pts_tri = [(tx, cy - 4 * S), (tx + 11 * S, cy - 4 * S), (tx + 5.5 * S, cy + 5 * S)]
-        else:
-            pts_tri = [(tx, cy + 5 * S), (tx + 11 * S, cy + 5 * S), (tx + 5.5 * S, cy - 5 * S)]
-        draw.polygon(pts_tri, fill=_hex_rgba(color_badge))
     draw.text(
-        (bx_izq + pad_x + tri_w, by_top + badge_h / 2),
+        (bx_izq + pad_x, by_top + badge_h / 2),
         txt_badge,
         font=f_badge,
-        fill=_hex_rgba(color_badge),
+        fill=_hex_rgba(TEXTO_SECUNDARIO),
         anchor="lm",
     )
 
     draw.line((42 * S, y_div_fin * S, 678 * S, y_div_fin * S), fill=_hex_rgba(DIVISOR), width=int(1.5 * S))
     draw.line((42 * S, y_div_fin * S, 240 * S, y_div_fin * S), fill=_hex_rgba(color_acento_div, 150), width=int(1.8 * S))
     return y_div_fin
+
+
+def _es_ultima_capa(capa_activa: str | None, total_capas: int | None) -> bool:
+    """Devuelve True cuando la capa activa alcanza o supera el máximo configurado."""
+    if not capa_activa or not total_capas:
+        return False
+    coincidencia = re.search(r"(\d+)", capa_activa)
+    if not coincidencia:
+        return False
+    return int(coincidencia.group(1)) >= total_capas
 
 
 def _dibujar_tarjeta_sesion(
@@ -440,7 +422,7 @@ def _dibujar_tarjeta_sesion(
         )
         return y_fin
 
-    alto = 180
+    alto = 154
     y_fin = y_inicio + alto
     draw.rounded_rectangle(
         (42 * S, y_inicio * S, 678 * S, y_fin * S),
@@ -452,7 +434,7 @@ def _dibujar_tarjeta_sesion(
 
     x_split = 308
     draw.line(
-        (x_split * S, (y_inicio + 26) * S, x_split * S, (y_fin - 26) * S),
+        (x_split * S, (y_inicio + 24) * S, x_split * S, (y_fin - 24) * S),
         fill=_hex_rgba(DIVISOR),
         width=int(1.5 * S),
     )
@@ -461,45 +443,51 @@ def _dibujar_tarjeta_sesion(
     cx_der = (x_split + 678) // 2  # 493
 
     f_hdr = _f("bold", 17)
-    f_capa = _f("bold", 40)
+    f_capa = _f("bold", 38)
+    f_capa_total = _f("bold", 32)
     f_sesion = _f("bold", 29)
-    f_sub = _f("regular", 19)
-    f_sub_b = _f("bold", 19)
+    f_sub = _f("regular", 16)
 
-    # Columna izquierda: CAPA + TP
-    _dibujar_icono_capas(draw, cx_izq, y_inicio + 20)
-    draw.text((cx_izq * S, (y_inicio + 58) * S), "CAPA", font=f_hdr, fill=_hex_rgba(TEXTO_SECUNDARIO), anchor="ma")
-
-    if datos.capa_activa:
-        draw.text((cx_izq * S, (y_inicio + 86) * S), datos.capa_activa, font=f_capa, fill=_hex_rgba(TEXTO_PRINCIPAL), anchor="ma")
-        if datos.proximo_tp_usdc is not None:
-            tp_num = fmt_usdc(datos.proximo_tp_usdc, con_unidad=False)
-            p1, p2, p3 = "(TP: ", tp_num, " USDC)"
-            w1, _ = medir_texto(draw, p1, f_sub)
-            w2, _ = medir_texto(draw, p2, f_sub_b)
-            w3, _ = medir_texto(draw, p3, f_sub)
-            x0 = cx_izq * S - (w1 + w2 + w3) / 2
-            yb = (y_inicio + 154) * S
-            draw.text((x0, yb), p1, font=f_sub, fill=_hex_rgba("#B4C0CB"), anchor="ls")
-            draw.text((x0 + w1, yb), p2, font=f_sub_b, fill=_hex_rgba(ESMERALDA), anchor="ls")
-            draw.text((x0 + w1 + w2, yb), p3, font=f_sub, fill=_hex_rgba("#B4C0CB"), anchor="ls")
-        else:
-            draw.text((cx_izq * S, (y_inicio + 154) * S), "(TP: --)", font=f_sub, fill=_hex_rgba(TEXTO_APAGADO), anchor="ms")
+    # Columna izquierda: CAPA (Lx / N, en rojo si es la última)
+    ultima_capa = _es_ultima_capa(datos.capa_activa, datos.total_capas)
+    if ultima_capa:
+        _dibujar_icono_capas(
+            draw,
+            cx_izq,
+            y_inicio + 20,
+            color_top=ROJO_SOBRIO,
+            color_line=ROJO_SUAVE,
+        )
     else:
-        draw.text((cx_izq * S, (y_inicio + 86) * S), "—", font=f_capa, fill=_hex_rgba(TEXTO_SECUNDARIO), anchor="ma")
-        draw.text((cx_izq * S, (y_inicio + 154) * S), "(Esperando entrada)", font=f_sub, fill=_hex_rgba(TEXTO_SECUNDARIO), anchor="ms")
+        _dibujar_icono_capas(draw, cx_izq, y_inicio + 20)
 
-    # Columna derecha: SESIÓN + WAP
+    draw.text((cx_izq * S, (y_inicio + 56) * S), "CAPA", font=f_hdr, fill=_hex_rgba(TEXTO_SECUNDARIO), anchor="ma")
+
+    if datos.capa_activa and datos.total_capas:
+        y_cap = (y_inicio + 124) * S
+        if ultima_capa:
+            txt_capa = f"{datos.capa_activa} / {datos.total_capas}"
+            draw.text((cx_izq * S, y_cap), txt_capa, font=f_capa, fill=_hex_rgba(ROJO_SOBRIO), anchor="ms")
+        else:
+            p1 = datos.capa_activa
+            p2 = f" / {datos.total_capas}"
+            w1, _ = medir_texto(draw, p1, f_capa)
+            w2, _ = medir_texto(draw, p2, f_capa_total)
+            x0 = cx_izq * S - (w1 + w2) / 2
+            draw.text((x0, y_cap), p1, font=f_capa, fill=_hex_rgba(TEXTO_PRINCIPAL), anchor="ls")
+            draw.text((x0 + w1, y_cap), p2, font=f_capa_total, fill=_hex_rgba(TEXTO_SECUNDARIO), anchor="ls")
+    elif datos.capa_activa:
+        draw.text((cx_izq * S, (y_inicio + 124) * S), datos.capa_activa, font=f_capa, fill=_hex_rgba(TEXTO_PRINCIPAL), anchor="ms")
+    else:
+        txt_sin = f"0 / {datos.total_capas}" if datos.total_capas else "—"
+        draw.text((cx_izq * S, (y_inicio + 114) * S), txt_sin, font=_f("bold", 32), fill=_hex_rgba(TEXTO_SECUNDARIO), anchor="ms")
+        draw.text((cx_izq * S, (y_inicio + 138) * S), "Esperando entrada", font=f_sub, fill=_hex_rgba(TEXTO_APAGADO), anchor="ms")
+
+    # Columna derecha: SESIÓN
     _dibujar_icono_monitor(draw, cx_der, y_inicio + 20)
-    draw.text((cx_der * S, (y_inicio + 58) * S), "SESIÓN", font=f_hdr, fill=_hex_rgba(TEXTO_SECUNDARIO), anchor="ma")
+    draw.text((cx_der * S, (y_inicio + 56) * S), "SESIÓN", font=f_hdr, fill=_hex_rgba(TEXTO_SECUNDARIO), anchor="ma")
     codigo = datos.sesion_codigo or "—"
-    draw.text((cx_der * S, (y_inicio + 92) * S), codigo, font=f_sesion, fill=_hex_rgba(TEXTO_PRINCIPAL), anchor="ma")
-
-    if datos.capa_activa and datos.wap_usdc is not None:
-        wap_txt = f"(WAP: {fmt_usdc(datos.wap_usdc, con_unidad=True)})"
-        draw.text((cx_der * S, (y_inicio + 154) * S), wap_txt, font=f_sub, fill=_hex_rgba("#9AA8B4"), anchor="ms")
-    elif not datos.capa_activa:
-        draw.text((cx_der * S, (y_inicio + 154) * S), "(Sin capas activas)", font=f_sub, fill=_hex_rgba(TEXTO_APAGADO), anchor="ms")
+    draw.text((cx_der * S, (y_inicio + 120) * S), codigo, font=f_sesion, fill=_hex_rgba(TEXTO_PRINCIPAL), anchor="ms")
 
     return y_fin
 
@@ -611,10 +599,10 @@ def _calcular_alto_lienzo(datos: DatosOpusDCAResumen) -> int:
     if not datos.sesion_activa:
         return 476
     if datos.capa_activa and datos.pnl_flotante_usdc is not None:
-        return 784
+        return 758
     if datos.capa_activa:
-        return 768
-    return 750
+        return 742
+    return 724
 
 
 def renderizar_opusdca_resumen(datos: DatosOpusDCAResumen) -> bytes:
@@ -662,7 +650,11 @@ def construir_caption_opusdca(datos: DatosOpusDCAResumen) -> str:
     if not datos.sesion_activa:
         return f"OpusDCA · {datos.simbolo} · {precio} · Sin sesión activa"
 
-    estado = datos.capa_activa or "Esperando entrada"
+    if datos.capa_activa and datos.total_capas:
+        estado = f"{datos.capa_activa}/{datos.total_capas}"
+    else:
+        estado = datos.capa_activa or "Esperando entrada"
+
     if datos.pnl_realizado_usdc is not None:
         pnl = fmt_usdc(datos.pnl_realizado_usdc, con_signo=True, con_unidad=True)
         return f"OpusDCA · {datos.simbolo} · {precio} · {estado} · PnL {pnl}"

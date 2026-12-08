@@ -22,10 +22,7 @@ DATOS_POSICION_ABIERTA = {
     "sesion_activa": True,
     "sesion_codigo": "SES-HYPE-001",
     "capa_activa": "L2",
-    "wap_usdc": 39.45,
-    "proximo_tp_usdc": 40.80,
-    "proximo_tp_capa": "L2",
-    "proximo_tp_distancia_pct": 2.00,
+    "total_capas": 6,
     "pnl_realizado_usdc": 4.71,
     "pnl_variacion_usdc": 3.21,
     "pnl_variacion_desde": "ayer 08:00",
@@ -41,6 +38,7 @@ DATOS_ESPERANDO_ENTRADA = {
     "sesion_activa": True,
     "sesion_codigo": "SES-HYPE-002",
     "capa_activa": None,
+    "total_capas": 6,
     "pnl_realizado_usdc": -2.40,
     "pnl_variacion_usdc": -1.10,
     "pnl_variacion_desde": "ayer 08:00",
@@ -62,11 +60,8 @@ DATOS_VALORES_NEGATIVOS = {
     "precio_actual": 37.80,
     "sesion_activa": True,
     "sesion_codigo": "SES-HYPE-003",
-    "capa_activa": "L3",
-    "wap_usdc": 39.30,
-    "proximo_tp_usdc": 40.20,
-    "proximo_tp_capa": "L3",
-    "proximo_tp_distancia_pct": 6.35,
+    "capa_activa": "L6",
+    "total_capas": 6,
     "pnl_realizado_usdc": -6.85,
     "pnl_variacion_usdc": -2.40,
     "pnl_variacion_desde": "ayer 08:00",
@@ -79,10 +74,10 @@ DATOS_VALORES_NEGATIVOS = {
 @pytest.mark.parametrize(
     ("datos", "texto_caption"),
     [
-        (DATOS_POSICION_ABIERTA, "L2 · PnL +4,71 USDC"),
+        (DATOS_POSICION_ABIERTA, "L2/6 · PnL +4,71 USDC"),
         (DATOS_ESPERANDO_ENTRADA, "Esperando entrada · PnL -2,40 USDC"),
         (DATOS_SIN_SESION, "Sin sesión activa"),
-        (DATOS_VALORES_NEGATIVOS, "L3 · PnL -6,85 USDC"),
+        (DATOS_VALORES_NEGATIVOS, "L6/6 · PnL -6,85 USDC"),
     ],
 )
 def test_renderizado_opusdca_estados_validos(datos, texto_caption):
@@ -96,6 +91,17 @@ def test_renderizado_opusdca_estados_validos(datos, texto_caption):
         assert 440 <= img.height <= 820
 
     assert texto_caption in caption
+
+
+def test_deteccion_ultima_capa_opusdca():
+    """Detecta si la capa activa ha alcanzado el máximo de capas configurado."""
+    from app.services.images.opusdca import _es_ultima_capa
+
+    assert _es_ultima_capa("L6", 6) is True
+    assert _es_ultima_capa("L7", 6) is True
+    assert _es_ultima_capa("L2", 6) is False
+    assert _es_ultima_capa(None, 6) is False
+    assert _es_ultima_capa("L2", None) is False
 
 
 def test_listar_plantillas_requiere_api_key_y_devuelve_catalogo(client):
@@ -155,7 +161,7 @@ def test_notificacion_con_plantilla_envia_foto_y_persiste(mock_foto, client, db_
     mock_foto.assert_called_once()
     png_enviado = mock_foto.call_args.args[0]
     assert png_enviado.startswith(b"\x89PNG\r\n\x1a\n")
-    assert "L2 · PnL +4,71 USDC" in mock_foto.call_args.kwargs["caption"]
+    assert "L2/6 · PnL +4,71 USDC" in mock_foto.call_args.kwargs["caption"]
 
     registro = db_session.get(NotificacionDB, respuesta.json()["id"])
     assert registro is not None
