@@ -65,14 +65,14 @@ DATOS_SIN_SESION = {
     ],
 )
 def test_renderizado_opusdca_estados_validos(datos, texto_caption):
-    """Los 3 estados de OpusDCA generan un PNG válido de 720 px de ancho y caption acorde."""
+    """Los 3 estados de OpusDCA generan un PNG válido de 640 px de ancho y caption acorde."""
     png_bytes, caption = generar_imagen_plantilla("opusdca_resumen", datos)
 
     assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
     with Image.open(io.BytesIO(png_bytes)) as img:
         assert img.format == "PNG"
-        assert img.width == 720
-        assert 250 <= img.height <= 520
+        assert img.width == 640
+        assert 240 <= img.height <= 540
 
     assert texto_caption in caption
 

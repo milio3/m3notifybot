@@ -1,4 +1,4 @@
-"""Plantilla visual sobria y mobile-first para el resumen diario de OpusDCA."""
+"""Plantilla visual editorial sobria para el resumen diario de OpusDCA."""
 
 from pydantic import BaseModel, Field
 from PIL import Image, ImageDraw
@@ -6,7 +6,6 @@ from PIL import Image, ImageDraw
 from app.services.images.base import (
     SIN_VALOR,
     cargar_fuente,
-    dibujar_pill,
     exportar_png,
     fecha_hora_madrid,
     fmt_pct,
@@ -15,34 +14,27 @@ from app.services.images.base import (
     medir_texto,
 )
 
-ANCHO_LIENZO = 720
-MARGEN_X = 28
-ANCHO_CONTENIDO = ANCHO_LIENZO - MARGEN_X * 2  # 664 px
+ANCHO_LIENZO = 640
+ESPINA = 4
+MARGEN_IZQ = 32
+MARGEN_DER = 28
+X_DER = ANCHO_LIENZO - MARGEN_DER  # 612 px
 
-# Paleta sobria alineada con la consola de OpusDCA
-FONDO = "#13161B"
-TARJETA = "#1A1E26"
-PILL_NEUTRA = "#222731"
-BORDE = "#2A303B"
-DIVISOR = "#242A34"
+# Paleta editorial mate (sin cajas ni brillos web)
+FONDO = "#0F1217"
+BANDA_SESION = "#161B23"
+BORDE_BANDA = "#242B36"
+DIVISOR = "#222934"
 
-TEXTO_PRINCIPAL = "#E4E8EE"
-TEXTO_SECUNDARIO = "#8B93A1"
-TEXTO_APAGADO = "#606978"
+TEXTO_PRINCIPAL = "#EDF1F6"
+TEXTO_SECUNDARIO = "#8E97A6"
+TEXTO_APAGADO = "#5F6878"
 
 VIOLETA = "#B9A3F5"
-VIOLETA_FONDO = "#231F31"
-VIOLETA_BORDE = "#3D345C"
-
-VERDE = "#82CF95"
-VERDE_FONDO = "#1A2921"
-VERDE_BORDE = "#2E4D3B"
-
-ROJO = "#E87279"
-
-AMBAR = "#E0BC75"
-AMBAR_FONDO = "#292319"
-AMBAR_BORDE = "#4D3F26"
+ESPINA_COLOR = "#9B84E8"
+VERDE = "#7FCF94"
+ROJO = "#E6737A"
+AMBAR = "#DEB970"
 
 # Rejilla exacta de glifos pixel-art de OpusDCA (6 filas)
 _GLIFOS_OPUS: tuple[tuple[str, ...], ...] = (
@@ -75,7 +67,6 @@ class DatosOpusDCAResumen(BaseModel):
 
 
 def _color_pnl(valor: float | None) -> str:
-    """Devuelve verde, rojo o neutro según el signo redondeado a 2 decimales."""
     if valor is None:
         return TEXTO_PRINCIPAL
     redondeado = round(float(valor), 2)
@@ -87,7 +78,6 @@ def _color_pnl(valor: float | None) -> str:
 
 
 def _dibujar_logo_opus(draw: ImageDraw.ImageDraw, x: int, y: int, escala: int = 4) -> int:
-    """Dibuja el logotipo OPUS en píxeles y devuelve su ancho total."""
     cursor_x = x
     for idx, glifo in enumerate(_GLIFOS_OPUS):
         if idx > 0:
@@ -102,271 +92,160 @@ def _dibujar_logo_opus(draw: ImageDraw.ImageDraw, x: int, y: int, escala: int = 
     return cursor_x - x
 
 
-def _ancho_pill(
-    draw: ImageDraw.ImageDraw,
-    texto: str,
-    fuente,
-    *,
-    con_punto: bool = False,
-    pad_x: int = 12,
-) -> int:
-    ancho_texto, _ = medir_texto(draw, texto, fuente)
-    extra_punto = 14 if con_punto else 0
-    return pad_x * 2 + extra_punto + ancho_texto
-
-
 def _dibujar_cabecera(draw: ImageDraw.ImageDraw, datos: DatosOpusDCAResumen) -> int:
-    """Dibuja cabecera con logotipo, par, modo y fecha/hora; devuelve la coordenada Y del divisor."""
-    ancho_logo = _dibujar_logo_opus(draw, MARGEN_X, 26, escala=4)
+    ancho_logo = _dibujar_logo_opus(draw, MARGEN_IZQ, 22, escala=4)
     f_dca = cargar_fuente("mono_bold", 16)
-    f_subtitulo = cargar_fuente("semibold", 12)
-    f_pill = cargar_fuente("semibold", 12)
-    f_fecha = cargar_fuente("mono", 12)
+    f_sub = cargar_fuente("regular", 13)
+    f_modo = cargar_fuente("bold", 13)
+    f_fecha = cargar_fuente("mono", 13)
 
-    draw.text((MARGEN_X + ancho_logo + 8, 50), "DCA", font=f_dca, fill=TEXTO_PRINCIPAL, anchor="ls")
-    draw.text((MARGEN_X, 60), "RESUMEN DIARIO", font=f_subtitulo, fill=TEXTO_SECUNDARIO, anchor="la")
-
-    modo_upper = datos.modo.strip().upper()
-    simbolo_upper = datos.simbolo.strip().upper()
-    es_real = "REAL" in modo_upper
-    punto_modo = VERDE if es_real else AMBAR
-    fondo_modo = VERDE_FONDO if es_real else AMBAR_FONDO
-    borde_modo = VERDE_BORDE if es_real else AMBAR_BORDE
-
-    ancho_modo = _ancho_pill(draw, modo_upper, f_pill, con_punto=True, pad_x=11)
-    ancho_simbolo = _ancho_pill(draw, simbolo_upper, f_pill, con_punto=False, pad_x=11)
-
-    derecha = ANCHO_LIENZO - MARGEN_X
-    x_modo = derecha - ancho_modo
-    x_simbolo = x_modo - 8 - ancho_simbolo
-
-    dibujar_pill(
-        draw,
-        x_simbolo,
-        24,
-        simbolo_upper,
-        f_pill,
-        PILL_NEUTRA,
-        BORDE,
-        TEXTO_PRINCIPAL,
-        pad_x=11,
-        pad_y=5,
+    draw.text((MARGEN_IZQ + ancho_logo + 8, 46), "DCA", font=f_dca, fill=TEXTO_PRINCIPAL, anchor="ls")
+    simbolo = datos.simbolo.strip().upper()
+    draw.text(
+        (MARGEN_IZQ, 56),
+        f"Resumen diario · {simbolo}",
+        font=f_sub,
+        fill=TEXTO_SECUNDARIO,
+        anchor="la",
     )
-    dibujar_pill(
-        draw,
-        x_modo,
-        24,
-        modo_upper,
-        f_pill,
-        fondo_modo,
-        borde_modo,
-        punto_modo,
-        punto_color=punto_modo,
-        pad_x=11,
-        pad_y=5,
-    )
+
+    modo = datos.modo.strip().upper()
+    color_modo = VERDE if "REAL" in modo else AMBAR
+    ancho_modo, alto_modo = medir_texto(draw, modo, f_modo)
+    draw.text((X_DER, 24), modo, font=f_modo, fill=color_modo, anchor="ra")
+    punto_x = X_DER - ancho_modo - 13
+    punto_cy = 24 + alto_modo / 2 + 1
+    draw.ellipse((punto_x, punto_cy - 3, punto_x + 6, punto_cy + 3), fill=color_modo)
 
     fecha_texto = datos.fecha_hora or fecha_hora_madrid()
-    draw.text((derecha, 60), fecha_texto, font=f_fecha, fill=TEXTO_SECUNDARIO, anchor="ra")
+    draw.text((X_DER, 56), fecha_texto, font=f_fecha, fill=TEXTO_SECUNDARIO, anchor="ra")
 
-    y_divisor = 88
-    draw.line((MARGEN_X, y_divisor, derecha, y_divisor), fill=BORDE, width=1)
+    y_divisor = 86
+    draw.line((MARGEN_IZQ, y_divisor, X_DER, y_divisor), fill=BORDE_BANDA, width=1)
     return y_divisor
 
 
-def _dibujar_importe_hero(
+def _dibujar_importe_con_unidad(
     draw: ImageDraw.ImageDraw,
     x: int,
     y_baseline: int,
     cifra: str,
     color_cifra: str,
+    tamano_cifra: int,
+    tamano_unidad: int,
     *,
     unidad: str = "USDC",
 ) -> None:
-    """Dibuja un importe grande con su unidad alineada exactamente por línea base."""
-    f_cifra = cargar_fuente("bold", 34)
-    f_unidad = cargar_fuente("regular", 16)
+    f_cifra = cargar_fuente("bold", tamano_cifra)
+    f_unidad = cargar_fuente("regular", tamano_unidad)
     draw.text((x, y_baseline), cifra, font=f_cifra, fill=color_cifra, anchor="ls")
-    ancho_cifra, _ = medir_texto(draw, cifra, f_cifra)
-    draw.text(
-        (x + ancho_cifra + 7, y_baseline),
-        unidad,
-        font=f_unidad,
-        fill=TEXTO_SECUNDARIO,
-        anchor="ls",
+    if unidad:
+        ancho_cifra, _ = medir_texto(draw, cifra, f_cifra)
+        draw.text(
+            (x + ancho_cifra + 8, y_baseline),
+            unidad,
+            font=f_unidad,
+            fill=TEXTO_SECUNDARIO,
+            anchor="ls",
+        )
+
+
+def _dibujar_precio_actual(draw: ImageDraw.ImageDraw, y_inicio: int, precio: float) -> int:
+    """Zona 1: Precio actual aislado y protagonista."""
+    f_etiqueta = cargar_fuente("semibold", 12)
+    draw.text((MARGEN_IZQ, y_inicio + 18), "PRECIO ACTUAL", font=f_etiqueta, fill=TEXTO_SECUNDARIO, anchor="la")
+    _dibujar_importe_con_unidad(
+        draw,
+        MARGEN_IZQ,
+        y_inicio + 76,
+        formatear_es(precio, decimales=2),
+        TEXTO_PRINCIPAL,
+        42,
+        18,
     )
+    return y_inicio + 96
 
 
-def _dibujar_hero_sesion(
+def _dibujar_banda_sesion(
     draw: ImageDraw.ImageDraw,
     y_inicio: int,
     datos: DatosOpusDCAResumen,
 ) -> int:
-    """Dibuja las dos fichas principales (Precio actual y PnL realizado) y devuelve la Y final."""
-    alto = 142
-    gap = 16
-    ancho_ficha = (ANCHO_CONTENIDO - gap) // 2  # 324 px
-    x_izq = MARGEN_X
-    x_der = MARGEN_X + ancho_ficha + gap
+    """Zona 2: Banda tonal continua con sesión, capa activa, WAP y próximo TP."""
+    if not datos.sesion_activa:
+        alto = 82
+    elif datos.capa_activa:
+        alto = 192
+    else:
+        alto = 112
+
+    y_fin = y_inicio + alto
+    draw.rectangle((ESPINA, y_inicio, ANCHO_LIENZO, y_fin), fill=BANDA_SESION)
+    draw.line((ESPINA, y_inicio, ANCHO_LIENZO, y_inicio), fill=BORDE_BANDA, width=1)
+    draw.line((ESPINA, y_fin, ANCHO_LIENZO, y_fin), fill=BORDE_BANDA, width=1)
 
     f_etiqueta = cargar_fuente("semibold", 12)
-    f_codigo = cargar_fuente("mono", 12)
-    f_pill = cargar_fuente("semibold", 12)
-    f_detalle = cargar_fuente("regular", 13)
+    f_codigo = cargar_fuente("mono_bold", 15)
 
-    # Ficha izquierda: Precio actual + estado de capa
-    draw.rounded_rectangle(
-        (x_izq, y_inicio, x_izq + ancho_ficha, y_inicio + alto),
-        radius=10,
-        fill=TARJETA,
-        outline=BORDE,
-        width=1,
-    )
-    draw.text((x_izq + 18, y_inicio + 18), "PRECIO ACTUAL", font=f_etiqueta, fill=TEXTO_SECUNDARIO, anchor="la")
-    if datos.sesion_codigo:
+    draw.text((MARGEN_IZQ, y_inicio + 20), "SESIÓN", font=f_etiqueta, fill=TEXTO_SECUNDARIO, anchor="la")
+
+    if not datos.sesion_activa:
+        f_aviso = cargar_fuente("regular", 16)
         draw.text(
-            (x_izq + ancho_ficha - 18, y_inicio + 18),
-            datos.sesion_codigo,
-            font=f_codigo,
-            fill=TEXTO_APAGADO,
-            anchor="ra",
-        )
-
-    _dibujar_importe_hero(
-        draw,
-        x_izq + 18,
-        y_inicio + 84,
-        formatear_es(datos.precio_actual, decimales=2),
-        TEXTO_PRINCIPAL,
-    )
-
-    if datos.capa_activa:
-        dibujar_pill(
-            draw,
-            x_izq + 18,
-            y_inicio + 100,
-            f"CAPA ACTIVA · {datos.capa_activa}",
-            f_pill,
-            VIOLETA_FONDO,
-            VIOLETA_BORDE,
-            VIOLETA,
-            punto_color=VIOLETA,
-            pad_x=10,
-            pad_y=5,
-        )
-    else:
-        dibujar_pill(
-            draw,
-            x_izq + 18,
-            y_inicio + 100,
-            "ESPERANDO ENTRADA",
-            f_pill,
-            AMBAR_FONDO,
-            AMBAR_BORDE,
-            AMBAR,
-            punto_color=AMBAR,
-            pad_x=10,
-            pad_y=5,
-        )
-
-    # Ficha derecha: PnL realizado de la sesión
-    draw.rounded_rectangle(
-        (x_der, y_inicio, x_der + ancho_ficha, y_inicio + alto),
-        radius=10,
-        fill=TARJETA,
-        outline=BORDE,
-        width=1,
-    )
-    draw.text((x_der + 18, y_inicio + 18), "PNL REALIZADO", font=f_etiqueta, fill=TEXTO_SECUNDARIO, anchor="la")
-    draw.text(
-        (x_der + ancho_ficha - 18, y_inicio + 18),
-        "SESIÓN",
-        font=f_etiqueta,
-        fill=TEXTO_APAGADO,
-        anchor="ra",
-    )
-
-    pnl = datos.pnl_realizado_usdc
-    cifra_pnl = formatear_es(pnl, decimales=2, con_signo=True) if pnl is not None else SIN_VALOR
-    _dibujar_importe_hero(
-        draw,
-        x_der + 18,
-        y_inicio + 84,
-        cifra_pnl,
-        _color_pnl(pnl),
-        unidad="USDC" if pnl is not None else "",
-    )
-
-    if datos.pnl_variacion_usdc is not None and datos.pnl_variacion_desde:
-        var_texto = (
-            f"{fmt_usdc(datos.pnl_variacion_usdc, con_signo=True, con_unidad=True)} "
-            f"desde {datos.pnl_variacion_desde}"
-        )
-        draw.text(
-            (x_der + 18, y_inicio + 106),
-            var_texto,
-            font=f_detalle,
-            fill=_color_pnl(datos.pnl_variacion_usdc),
-            anchor="la",
-        )
-    else:
-        draw.text(
-            (x_der + 18, y_inicio + 106),
-            "Acumulado de la sesión",
-            font=f_detalle,
+            (MARGEN_IZQ, y_inicio + 46),
+            "Sin sesión activa en este momento",
+            font=f_aviso,
             fill=TEXTO_SECUNDARIO,
             anchor="la",
         )
+        return y_fin
 
-    return y_inicio + alto
+    if datos.sesion_codigo:
+        draw.text((X_DER, y_inicio + 18), datos.sesion_codigo, font=f_codigo, fill=TEXTO_PRINCIPAL, anchor="ra")
 
-
-def _dibujar_ledger_posicion(
-    draw: ImageDraw.ImageDraw,
-    y_inicio: int,
-    datos: DatosOpusDCAResumen,
-) -> int:
-    """Dibuja la tarjeta con WAP, próximo TP y PnL flotante; devuelve la Y final."""
-    alto_fila = 56
-    alto_total = alto_fila * 3
-    x_izq = MARGEN_X
-    x_der = ANCHO_LIENZO - MARGEN_X
-
-    draw.rounded_rectangle(
-        (x_izq, y_inicio, x_der, y_inicio + alto_total),
-        radius=10,
-        fill=TARJETA,
-        outline=BORDE,
-        width=1,
-    )
-    draw.line((x_izq + 18, y_inicio + alto_fila, x_der - 18, y_inicio + alto_fila), fill=DIVISOR, width=1)
-    draw.line(
-        (x_izq + 18, y_inicio + alto_fila * 2, x_der - 18, y_inicio + alto_fila * 2),
-        fill=DIVISOR,
-        width=1,
-    )
-
-    f_label = cargar_fuente("regular", 15)
-    f_sub = cargar_fuente("regular", 14)
-    f_valor = cargar_fuente("semibold", 20)
-    f_extra = cargar_fuente("regular", 15)
-    f_extra_semi = cargar_fuente("semibold", 15)
-
-    # Fila 1: Entrada media (WAP)
-    cy1 = y_inicio + alto_fila // 2
-    draw.text((x_izq + 20, cy1), "Entrada media (WAP)", font=f_label, fill=TEXTO_SECUNDARIO, anchor="lm")
-    wap_texto = fmt_usdc(datos.wap_usdc, con_unidad=True) if datos.wap_usdc is not None else SIN_VALOR
-    draw.text((x_der - 20, cy1), wap_texto, font=f_valor, fill=TEXTO_PRINCIPAL, anchor="rm")
-
-    # Fila 2: Próximo TP
-    cy2 = y_inicio + alto_fila + alto_fila // 2
-    draw.text((x_izq + 20, cy2), "Próximo TP", font=f_label, fill=TEXTO_SECUNDARIO, anchor="lm")
-    if datos.proximo_tp_capa:
-        ancho_lbl, _ = medir_texto(draw, "Próximo TP", f_label)
+    if not datos.capa_activa:
+        f_estado = cargar_fuente("semibold", 18)
+        f_sub = cargar_fuente("regular", 15)
+        draw.text((MARGEN_IZQ, y_inicio + 64), "Esperando entrada", font=f_estado, fill=AMBAR, anchor="la")
+        ancho_est, _ = medir_texto(draw, "Esperando entrada", f_estado)
         draw.text(
-            (x_izq + 20 + ancho_lbl + 8, cy2),
-            f"({datos.proximo_tp_capa})",
+            (MARGEN_IZQ + ancho_est + 6, y_inicio + 66),
+            "· sin capas",
             font=f_sub,
+            fill=TEXTO_SECUNDARIO,
+            anchor="la",
+        )
+        draw.text((X_DER, y_inicio + 66), f"Próximo TP  {SIN_VALOR}", font=f_sub, fill=TEXTO_APAGADO, anchor="ra")
+        return y_fin
+
+    # Posición abierta: Capa activa + WAP + Próximo TP
+    f_sublabel = cargar_fuente("regular", 13)
+    f_capa = cargar_fuente("bold", 28)
+    f_wap = cargar_fuente("semibold", 24)
+    f_tp_label = cargar_fuente("regular", 15)
+    f_tp_capa = cargar_fuente("regular", 14)
+    f_tp_valor = cargar_fuente("semibold", 21)
+    f_tp_dist = cargar_fuente("regular", 15)
+
+    draw.text((MARGEN_IZQ, y_inicio + 54), "Capa activa", font=f_sublabel, fill=TEXTO_SECUNDARIO, anchor="la")
+    draw.text((MARGEN_IZQ, y_inicio + 76), datos.capa_activa, font=f_capa, fill=VIOLETA, anchor="la")
+
+    x_col2 = 330
+    draw.text((x_col2, y_inicio + 54), "Entrada media (WAP)", font=f_sublabel, fill=TEXTO_SECUNDARIO, anchor="la")
+    wap_texto = fmt_usdc(datos.wap_usdc, con_unidad=True) if datos.wap_usdc is not None else SIN_VALOR
+    draw.text((x_col2, y_inicio + 78), wap_texto, font=f_wap, fill=TEXTO_PRINCIPAL, anchor="la")
+
+    y_sep = y_inicio + 130
+    draw.line((MARGEN_IZQ, y_sep, X_DER, y_sep), fill=DIVISOR, width=1)
+
+    cy_tp = y_inicio + 161
+    draw.text((MARGEN_IZQ, cy_tp), "Próximo TP", font=f_tp_label, fill=TEXTO_SECUNDARIO, anchor="lm")
+    if datos.proximo_tp_capa:
+        ancho_lbl, _ = medir_texto(draw, "Próximo TP", f_tp_label)
+        draw.text(
+            (MARGEN_IZQ + ancho_lbl + 8, cy_tp),
+            f"({datos.proximo_tp_capa})",
+            font=f_tp_capa,
             fill=TEXTO_APAGADO,
             anchor="lm",
         )
@@ -375,160 +254,122 @@ def _dibujar_ledger_posicion(
         tp_texto = fmt_usdc(datos.proximo_tp_usdc, con_unidad=True)
         if datos.proximo_tp_distancia_pct is not None:
             dist_texto = fmt_pct(datos.proximo_tp_distancia_pct, con_signo=True)
-            ancho_dist, _ = medir_texto(draw, dist_texto, f_extra)
-            draw.text((x_der - 20, cy2), dist_texto, font=f_extra, fill=TEXTO_SECUNDARIO, anchor="rm")
+            ancho_dist, _ = medir_texto(draw, dist_texto, f_tp_dist)
+            draw.text((X_DER, cy_tp), dist_texto, font=f_tp_dist, fill=TEXTO_SECUNDARIO, anchor="rm")
             draw.text(
-                (x_der - 20 - ancho_dist - 10, cy2),
+                (X_DER - ancho_dist - 10, cy_tp),
                 tp_texto,
-                font=f_valor,
+                font=f_tp_valor,
                 fill=VIOLETA,
                 anchor="rm",
             )
         else:
-            draw.text((x_der - 20, cy2), tp_texto, font=f_valor, fill=VIOLETA, anchor="rm")
+            draw.text((X_DER, cy_tp), tp_texto, font=f_tp_valor, fill=VIOLETA, anchor="rm")
     else:
-        draw.text((x_der - 20, cy2), SIN_VALOR, font=f_valor, fill=TEXTO_APAGADO, anchor="rm")
+        draw.text((X_DER, cy_tp), SIN_VALOR, font=f_tp_valor, fill=TEXTO_APAGADO, anchor="rm")
 
-    # Fila 3: PnL flotante
-    cy3 = y_inicio + alto_fila * 2 + alto_fila // 2
-    draw.text((x_izq + 20, cy3), "PnL flotante", font=f_label, fill=TEXTO_SECUNDARIO, anchor="lm")
-    if datos.pnl_flotante_usdc is not None:
-        color_flotante = _color_pnl(datos.pnl_flotante_usdc)
-        flot_texto = fmt_usdc(datos.pnl_flotante_usdc, con_signo=True, con_unidad=True)
-        if datos.pnl_flotante_pct is not None:
-            pct_texto = f"({fmt_pct(datos.pnl_flotante_pct, con_signo=True)})"
-            ancho_pct, _ = medir_texto(draw, pct_texto, f_extra_semi)
-            draw.text((x_der - 20, cy3), pct_texto, font=f_extra_semi, fill=color_flotante, anchor="rm")
-            draw.text(
-                (x_der - 20 - ancho_pct - 8, cy3),
-                flot_texto,
-                font=f_valor,
-                fill=color_flotante,
-                anchor="rm",
-            )
-        else:
-            draw.text((x_der - 20, cy3), flot_texto, font=f_valor, fill=color_flotante, anchor="rm")
-    else:
-        draw.text((x_der - 20, cy3), SIN_VALOR, font=f_valor, fill=TEXTO_APAGADO, anchor="rm")
-
-    return y_inicio + alto_total
+    return y_fin
 
 
-def _dibujar_franja_sin_capas(draw: ImageDraw.ImageDraw, y_inicio: int) -> int:
-    """Dibuja la franja informativa cuando la sesión espera la primera entrada."""
-    alto = 56
-    x_izq = MARGEN_X
-    x_der = ANCHO_LIENZO - MARGEN_X
-    cy = y_inicio + alto // 2
-
-    draw.rounded_rectangle(
-        (x_izq, y_inicio, x_der, y_inicio + alto),
-        radius=10,
-        fill=TARJETA,
-        outline=BORDE,
-        width=1,
-    )
-    f_label = cargar_fuente("regular", 15)
-    f_tp = cargar_fuente("semibold", 15)
-    draw.text((x_izq + 20, cy), "Estado: esperando entrada (sin capas)", font=f_label, fill=TEXTO_SECUNDARIO, anchor="lm")
-    draw.text((x_der - 20, cy), f"Próximo TP  {SIN_VALOR}", font=f_tp, fill=TEXTO_APAGADO, anchor="rm")
-    return y_inicio + alto
-
-
-def _dibujar_tarjeta_sin_sesion(
+def _dibujar_zona_pnl(
     draw: ImageDraw.ImageDraw,
     y_inicio: int,
     datos: DatosOpusDCAResumen,
 ) -> int:
-    """Dibuja la vista compacta cuando no hay sesión activa."""
-    alto = 112
-    x_izq = MARGEN_X
-    x_der = ANCHO_LIENZO - MARGEN_X
-
-    draw.rounded_rectangle(
-        (x_izq, y_inicio, x_der, y_inicio + alto),
-        radius=10,
-        fill=TARJETA,
-        outline=BORDE,
-        width=1,
-    )
+    """Zona 3: PnL realizado, diferencia respecto a ayer y PnL flotante."""
     f_etiqueta = cargar_fuente("semibold", 12)
-    f_pill = cargar_fuente("semibold", 12)
-    f_aviso = cargar_fuente("regular", 14)
+    f_detalle = cargar_fuente("regular", 14)
+    f_detalle_semi = cargar_fuente("semibold", 14)
+    f_flotante = cargar_fuente("semibold", 22)
+    f_flotante_pct = cargar_fuente("regular", 15)
 
-    draw.text((x_izq + 20, y_inicio + 20), "PRECIO ACTUAL", font=f_etiqueta, fill=TEXTO_SECUNDARIO, anchor="la")
-    _dibujar_importe_hero(
+    draw.text((MARGEN_IZQ, y_inicio + 20), "PNL REALIZADO", font=f_etiqueta, fill=TEXTO_SECUNDARIO, anchor="la")
+
+    pnl = datos.pnl_realizado_usdc
+    cifra_pnl = formatear_es(pnl, decimales=2, con_signo=True) if pnl is not None else SIN_VALOR
+    _dibujar_importe_con_unidad(
         draw,
-        x_izq + 20,
-        y_inicio + 84,
-        formatear_es(datos.precio_actual, decimales=2),
-        TEXTO_PRINCIPAL,
+        MARGEN_IZQ,
+        y_inicio + 76,
+        cifra_pnl,
+        _color_pnl(pnl),
+        32,
+        16,
+        unidad="USDC" if pnl is not None else "",
     )
 
-    ancho_pill = _ancho_pill(draw, "SIN SESIÓN ACTIVA", f_pill, pad_x=11)
-    dibujar_pill(
-        draw,
-        x_der - 20 - ancho_pill,
-        y_inicio + 20,
-        "SIN SESIÓN ACTIVA",
-        f_pill,
-        PILL_NEUTRA,
-        BORDE,
-        TEXTO_SECUNDARIO,
-        pad_x=11,
-        pad_y=5,
-    )
-    draw.text(
-        (x_der - 20, y_inicio + 66),
-        "Sin sesión activa en este momento",
-        font=f_aviso,
-        fill=TEXTO_SECUNDARIO,
-        anchor="ra",
-    )
-    return y_inicio + alto
+    if datos.pnl_variacion_usdc is not None and datos.pnl_variacion_desde:
+        var_cifra = fmt_usdc(datos.pnl_variacion_usdc, con_signo=True, con_unidad=True)
+        draw.text(
+            (MARGEN_IZQ, y_inicio + 92),
+            var_cifra,
+            font=f_detalle_semi,
+            fill=_color_pnl(datos.pnl_variacion_usdc),
+            anchor="la",
+        )
+        ancho_var, _ = medir_texto(draw, var_cifra, f_detalle_semi)
+        draw.text(
+            (MARGEN_IZQ + ancho_var + 6, y_inicio + 92),
+            f"desde {datos.pnl_variacion_desde}",
+            font=f_detalle,
+            fill=TEXTO_SECUNDARIO,
+            anchor="la",
+        )
+    else:
+        draw.text(
+            (MARGEN_IZQ, y_inicio + 92),
+            "Acumulado de la sesión",
+            font=f_detalle,
+            fill=TEXTO_SECUNDARIO,
+            anchor="la",
+        )
 
+    if datos.capa_activa and datos.pnl_flotante_usdc is not None:
+        color_flot = _color_pnl(datos.pnl_flotante_usdc)
+        draw.text((X_DER, y_inicio + 20), "PNL FLOTANTE", font=f_etiqueta, fill=TEXTO_SECUNDARIO, anchor="ra")
+        draw.text(
+            (X_DER, y_inicio + 76),
+            fmt_usdc(datos.pnl_flotante_usdc, con_signo=True, con_unidad=True),
+            font=f_flotante,
+            fill=color_flot,
+            anchor="rs",
+        )
+        if datos.pnl_flotante_pct is not None:
+            draw.text(
+                (X_DER, y_inicio + 92),
+                fmt_pct(datos.pnl_flotante_pct, con_signo=True),
+                font=f_flotante_pct,
+                fill=color_flot,
+                anchor="ra",
+            )
 
-def _dibujar_pie(draw: ImageDraw.ImageDraw, y_pie: int) -> None:
-    """Dibuja un pie discreto con el origen y la descripción del bot."""
-    f_pie = cargar_fuente("regular", 12)
-    draw.text((MARGEN_X, y_pie), "m3notifybot · OpusDCA", font=f_pie, fill=TEXTO_APAGADO, anchor="la")
-    draw.text(
-        (ANCHO_LIENZO - MARGEN_X, y_pie),
-        "Acumulación Spot en Hyperliquid",
-        font=f_pie,
-        fill=TEXTO_APAGADO,
-        anchor="ra",
-    )
+    return y_inicio + 128
 
 
 def _calcular_alto_lienzo(datos: DatosOpusDCAResumen) -> int:
-    """Calcula la altura exacta según el estado para no dejar espacios muertos."""
     if not datos.sesion_activa:
-        return 276
+        return 264
     if datos.capa_activa:
-        return 490
-    return 378
+        return 502
+    return 422
 
 
 def renderizar_opusdca_resumen(datos: DatosOpusDCAResumen) -> bytes:
-    """Genera la tarjeta PNG sobria del resumen diario de OpusDCA."""
+    """Genera la tarjeta PNG editorial sobria del resumen diario de OpusDCA."""
     alto = _calcular_alto_lienzo(datos)
     imagen = Image.new("RGB", (ANCHO_LIENZO, alto), color=FONDO)
     draw = ImageDraw.Draw(imagen)
 
-    y_divisor = _dibujar_cabecera(draw, datos)
-    y_contenido = y_divisor + 18
+    # Espina lateral arquitectónica
+    draw.rectangle((0, 0, ESPINA - 1, alto), fill=ESPINA_COLOR)
 
-    if not datos.sesion_activa:
-        y_fin = _dibujar_tarjeta_sin_sesion(draw, y_contenido, datos)
-    else:
-        y_hero_fin = _dibujar_hero_sesion(draw, y_contenido, datos)
-        if datos.capa_activa:
-            y_fin = _dibujar_ledger_posicion(draw, y_hero_fin + 16, datos)
-        else:
-            y_fin = _dibujar_franja_sin_capas(draw, y_hero_fin + 16)
+    y = _dibujar_cabecera(draw, datos)
+    y = _dibujar_precio_actual(draw, y, datos.precio_actual)
+    y = _dibujar_banda_sesion(draw, y, datos)
 
-    _dibujar_pie(draw, y_fin + 20)
+    if datos.sesion_activa:
+        _dibujar_zona_pnl(draw, y, datos)
+
     return exportar_png(imagen)
 
 
