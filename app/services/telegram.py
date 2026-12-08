@@ -1,8 +1,4 @@
-"""Cliente asíncrono para la API de Telegram Bot.
-
-Envía notificaciones formateadas al chat configurado usando httpx
-con timeout explícito (GEMINI.md §5.3).
-"""
+"""Cliente asíncrono para la API de Telegram Bot."""
 
 import logging
 
@@ -13,7 +9,6 @@ from app.schemas.notification import NotificacionEntrada
 from app.utils.formatter import formatear_notificacion
 
 logger = logging.getLogger(__name__)
-
 
 _http_client: httpx.AsyncClient | None = None
 
@@ -36,49 +31,69 @@ async def cerrar_cliente_http() -> None:
 
 class TelegramError(Exception):
     """Error al comunicarse con la API de Telegram."""
-    pass
+
+
+def _sanear_texto(texto: str) -> str:
+    """Oculta el token del bot en cualquier mensaje destinado a logs o BD."""
+    token = settings.TELEGRAM_BOT_TOKEN
+    if token and token in texto:
+        return texto.replace(token, "[REDACTED]")
+    return texto
+
+
+async def _post_telegram(
+    http_client: httpx.AsyncClient,
+    url: str,
+    texto: str,
+) -> httpx.Response:
+    """Envía el payload JSON a sendMessage y traduce errores de transporte sin filtrar la URL."""
+    payload = {
+        "chat_id": settings.TELEGRAM_CHAT_ID,
+        "text": texto,
+        "parse_mode": "HTML",
+    }
+    try:
+        return await http_client.post(url, json=payload)
+    except httpx.RequestError as exc:
+        logger.error(
+            "Error de conexión al comunicar con Telegram: %s",
+            _sanear_texto(f"{type(exc).__name__}: {exc}"),
+        )
+        raise TelegramError(
+            f"Fallo de red o timeout al comunicar con Telegram: {type(exc).__name__}"
+        ) from exc
 
 
 async def enviar_notificacion(
     notificacion: NotificacionEntrada,
     client: httpx.AsyncClient | None = None,
 ) -> None:
-    """Envía una notificación formateada al chat de Telegram configurado.
-
-    Lanza TelegramError si la API de Telegram responde con error o ante fallos de red.
-    """
-    url = (
-        f"https://api.telegram.org/"
-        f"bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage"
-    )
-
+    """Envía una notificación formateada al chat de Telegram configurado."""
+    url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage"
+    http_client = client or obtener_cliente_http()
     texto = formatear_notificacion(notificacion)
 
-    payload = {
-        "chat_id": settings.TELEGRAM_CHAT_ID,
-        "text": texto,
-        "parse_mode": "HTML",
-    }
+    response = await _post_telegram(http_client, url, texto)
 
-    http_client = client or obtener_cliente_http()
-
-    try:
-        response = await http_client.post(url, json=payload)
-    except httpx.RequestError as exc:
-        logger.error("Error de conexión al comunicar con Telegram: %s", exc)
-        raise TelegramError(
-            f"Fallo de red o timeout al comunicar con Telegram: {exc}"
-        ) from exc
+    if (
+        response.is_error
+        and response.status_code == 400
+        and notificacion.message_html
+        and "parse entities" in response.text.lower()
+    ):
+        logger.warning(
+            "Telegram rechazó el HTML de la notificación; reintentando con texto escapado"
+        )
+        texto_escapado = formatear_notificacion(notificacion, forzar_escape=True)
+        response = await _post_telegram(http_client, url, texto_escapado)
 
     if response.is_error:
         logger.error(
             "Error al enviar a Telegram: %s %s",
             response.status_code,
-            response.text,
+            _sanear_texto(response.text),
         )
-        raise TelegramError(
-            f"Error en la API de Telegram: {response.status_code}"
-        )
+        raise TelegramError(f"Error en la API de Telegram: {response.status_code}")
 
     logger.info(
         "Notificación enviada a Telegram — origen=%s severidad=%s",

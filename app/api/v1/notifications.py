@@ -1,24 +1,55 @@
-"""Endpoint de recepción de notificaciones.
+"""Endpoint de recepción de notificaciones."""
 
-Recibe notificaciones vía HTTP, las persiste en SQLite y las envía
-al chat de Telegram configurado.
-"""
-
+import asyncio
 import logging
-import secrets
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.database import obtener_sesion
+from app.core.security import verificar_api_key
 from app.models.notification import NotificacionDB
 from app.schemas.notification import NotificacionEntrada, NotificacionRespuesta
 from app.services.telegram import TelegramError, enviar_notificacion
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/v1", tags=["Notificaciones"])
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["Notificaciones"],
+    dependencies=[Depends(verificar_api_key)],
+)
+
+
+def _crear_registro(db: Session, notificacion: NotificacionEntrada) -> int:
+    """Persiste la notificación inicial liberando la transacción antes de llamar a Telegram."""
+    registro = NotificacionDB(
+        source=notificacion.source,
+        title=notificacion.title,
+        message=notificacion.message,
+        severity=notificacion.severity,
+        entregada=False,
+    )
+    db.add(registro)
+    db.commit()
+    db.refresh(registro)
+    return registro.id
+
+
+def _actualizar_entrega(
+    db: Session,
+    registro_id: int,
+    *,
+    entregada: bool,
+    error: str | None = None,
+) -> None:
+    """Actualiza el estado de entrega de una notificación ya persistida."""
+    registro = db.get(NotificacionDB, registro_id)
+    if registro is None:
+        return
+    registro.entregada = entregada
+    registro.error = error
+    db.commit()
 
 
 @router.post(
@@ -28,51 +59,32 @@ router = APIRouter(prefix="/api/v1", tags=["Notificaciones"])
 )
 async def crear_notificacion(
     notificacion: NotificacionEntrada,
-    x_api_key: str = Header(..., description="Clave API de autenticación"),
     db: Session = Depends(obtener_sesion),
 ):
-    """Recibe una notificación, la persiste en la BD y la envía a Telegram.
-
-    - 202: notificación aceptada y entregada.
-    - 401: clave API inválida.
-    - 422: payload no válido.
-    - 502: error al comunicarse con Telegram.
-    """
-    # Autenticación segura por API key contra timing attacks
-    if not secrets.compare_digest(x_api_key, settings.NOTIFICATION_API_KEY):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Clave API inválida",
-        )
-
-    # Persistir la notificación en la base de datos
-    registro = NotificacionDB(
-        source=notificacion.source,
-        title=notificacion.title,
-        message=notificacion.message,
-        severity=notificacion.severity,
-    )
-    db.add(registro)
-    db.flush()  # Genera el ID autoincremental sin commit anticipado a disco
+    """Recibe una notificación, la persiste en SQLite y la envía a Telegram."""
+    registro_id = await asyncio.to_thread(_crear_registro, db, notificacion)
 
     logger.info(
         "Notificación recibida id=%s origen=%s severidad=%s",
-        registro.id,
-        registro.source,
-        registro.severity,
+        registro_id,
+        notificacion.source,
+        notificacion.severity,
     )
 
-    # Enviar a Telegram
     try:
         await enviar_notificacion(notificacion)
-        registro.entregada = True
-        db.commit()
-    except TelegramError as e:
-        registro.error = str(e)
-        db.commit()
+    except TelegramError as exc:
+        await asyncio.to_thread(
+            _actualizar_entrega,
+            db,
+            registro_id,
+            entregada=False,
+            error=str(exc),
+        )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="No se pudo entregar la notificación a Telegram",
         )
 
-    return NotificacionRespuesta(status="accepted", id=registro.id)
+    await asyncio.to_thread(_actualizar_entrega, db, registro_id, entregada=True)
+    return NotificacionRespuesta(status="accepted", id=registro_id)

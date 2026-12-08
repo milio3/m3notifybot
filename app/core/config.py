@@ -11,22 +11,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Parámetros de configuración de la aplicación."""
 
-    # Metadatos del proyecto
     PROJECT_NAME: str = "m3notifybot"
-    VERSION: ClassVar[str] = "0.2.0"
+    VERSION: ClassVar[str] = "0.3.0"
     DEBUG: bool = False
 
-    # Telegram
     TELEGRAM_BOT_TOKEN: str
     TELEGRAM_CHAT_ID: int
-
-    # Autenticación de peticiones entrantes
     NOTIFICATION_API_KEY: str
 
-    # Base de datos SQLite
     DATABASE_URL: str = "sqlite:///data/database.db"
-
-    # Timeout para peticiones HTTP salientes (segundos)
     HTTP_TIMEOUT_SECONDS: float = 10.0
 
     model_config = SettingsConfigDict(

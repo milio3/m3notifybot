@@ -18,4 +18,4 @@ class NotificacionDB(Base):
     severity = Column(String(20), nullable=False, default="info")
     entregada = Column(Boolean, nullable=False, default=False)
     error = Column(Text, nullable=True)
-    creada_en = Column(DateTime, nullable=False, server_default=func.now())
+    creada_en = Column(DateTime, nullable=False, server_default=func.now(), index=True)
