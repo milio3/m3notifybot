@@ -18,18 +18,18 @@ ANCHO_LIENZO = 600
 MARGEN_X = 26
 X_DER = ANCHO_LIENZO - MARGEN_X  # 574 px
 
-# Paleta monocroma sobria con fondo gris piedra mate
-FONDO = "#DCE0E6"
+# Paleta monocroma sobria con fondo gris peltre mate
+FONDO = "#B4BAC4"
 CABECERA_FONDO = "#111214"
 CABECERA_TEXTO = "#F4F6F9"
 CABECERA_META = "#AEB6C2"
 
 NEGRO = "#111214"
-GRIS_TEXTO = "#4A515C"
-LINEA_FINA = "#BCC2CC"
+GRIS_TEXTO = "#2D333C"
+LINEA_FINA = "#9299A5"
 
-VERDE = "#0C6B3D"
-ROJO = "#B5232E"
+VERDE = "#074E2B"
+ROJO = "#8F1822"
 
 
 class DatosOpusDCAResumen(BaseModel):
