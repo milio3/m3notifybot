@@ -66,6 +66,20 @@ curl -X POST http://localhost:8500/api/v1/notifications \
 Opciones de formato:
 - `include_header` (bool, por defecto `true`): incluye título, origen y severidad en Telegram.
 - `message_html` (bool, por defecto `false`): permite etiquetas HTML admitidas por Telegram en `message` (con respaldo automático a texto escapado si Telegram rechaza el marcado o se superan los 4096 caracteres).
+- `template` y `template_data` (opcionales): permiten generar y enviar una tarjeta PNG personalizada vía `sendPhoto` (con respaldo automático a `message` si falla el renderizado).
+
+### 3. Plantillas visuales de imagen
+```bash
+# Listar plantillas disponibles
+curl -H "X-API-Key: tu-clave-api" http://localhost:8500/api/v1/images/templates
+
+# Previsualizar una plantilla sin enviarla a Telegram
+curl -X POST http://localhost:8500/api/v1/images/preview \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: tu-clave-api" \
+  -d '{"template": "opusdca_resumen", "template_data": {"modo": "REAL", "simbolo": "HYPE/USDC", "precio_actual": 40.0}}' \
+  --output preview.png
+```
 
 | Severidad | Icono | Uso habitual |
 |---|---|---|
@@ -101,14 +115,18 @@ m3notifybot/
 ├── app/
 │   ├── api/
 │   │   ├── health.py            # Endpoints GET /health y GET /ready
-│   │   └── v1/notifications.py  # Endpoint POST /api/v1/notifications
+│   │   └── v1/
+│   │       ├── images.py        # Catálogo y previsualización PNG de plantillas
+│   │       └── notifications.py # Endpoint POST /api/v1/notifications
 │   ├── core/
 │   │   ├── config.py            # Configuración tipada con Pydantic Settings
 │   │   ├── database.py          # Motor SQLite WAL y migración de índices
 │   │   └── security.py          # Validación de cabecera X-API-Key
 │   ├── models/                  # Modelo ORM SQLAlchemy
 │   ├── schemas/                 # Esquemas Pydantic de entrada/salida
-│   ├── services/                # Cliente asíncrono para Telegram (httpx)
+│   ├── services/
+│   │   ├── images/              # Motor Pillow y plantillas por aplicación
+│   │   └── telegram.py          # Cliente asíncrono para Telegram (sendMessage/sendPhoto)
 │   └── utils/                   # Formateador HTML y control de longitud
 ├── tests/                       # Suite de pruebas aislada en memoria
 ├── compose.yml                  # Docker Compose con límite de recursos y healthcheck
