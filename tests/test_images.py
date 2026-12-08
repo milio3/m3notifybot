@@ -56,12 +56,33 @@ DATOS_SIN_SESION = {
 }
 
 
+DATOS_VALORES_NEGATIVOS = {
+    "modo": "SIMULACIÓN",
+    "simbolo": "HYPE/USDC",
+    "precio_actual": 37.80,
+    "sesion_activa": True,
+    "sesion_codigo": "SES-HYPE-003",
+    "capa_activa": "L3",
+    "wap_usdc": 39.30,
+    "proximo_tp_usdc": 40.20,
+    "proximo_tp_capa": "L3",
+    "proximo_tp_distancia_pct": 6.35,
+    "pnl_realizado_usdc": -6.85,
+    "pnl_variacion_usdc": -2.40,
+    "pnl_variacion_desde": "ayer 08:00",
+    "pnl_flotante_usdc": -18.45,
+    "pnl_flotante_pct": -3.82,
+    "fecha_hora": "08/12 · 14:30",
+}
+
+
 @pytest.mark.parametrize(
     ("datos", "texto_caption"),
     [
         (DATOS_POSICION_ABIERTA, "L2 · PnL +4,71 USDC"),
         (DATOS_ESPERANDO_ENTRADA, "Esperando entrada · PnL -2,40 USDC"),
         (DATOS_SIN_SESION, "Sin sesión activa"),
+        (DATOS_VALORES_NEGATIVOS, "L3 · PnL -6,85 USDC"),
     ],
 )
 def test_renderizado_opusdca_estados_validos(datos, texto_caption):

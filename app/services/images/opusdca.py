@@ -33,6 +33,7 @@ PNL_NEG_BORDE = "#592D32"
 ESMERALDA = "#55B082"
 ESMERALDA_SUAVE = "#3D8762"
 ROJO_SOBRIO = "#C95F66"
+ROJO_SUAVE = "#9A444A"
 DORADO_SIM = "#D8B65C"
 
 TEXTO_PRINCIPAL = "#EEF2F6"
@@ -130,9 +131,23 @@ def _dibujar_icono_tendencia(
     x: int,
     y: int,
     color: str = ESMERALDA,
+    *,
+    bajista: bool = False,
 ) -> None:
-    """Trazo de tendencia alcista con punta de flecha."""
+    """Trazo de tendencia alcista o bajista con punta de flecha."""
     col = _hex_rgba(color)
+    if bajista:
+        pts = [
+            (x * S, y * S),
+            ((x + 8) * S, (y + 8) * S),
+            ((x + 14) * S, (y + 3) * S),
+            ((x + 25) * S, (y + 14) * S),
+        ]
+        draw.line(pts, fill=col, width=int(2.4 * S), joint="curve")
+        draw.line(((x + 19) * S, (y + 14) * S, (x + 25) * S, (y + 14) * S), fill=col, width=int(2.4 * S))
+        draw.line(((x + 25) * S, (y + 8) * S, (x + 25) * S, (y + 14) * S), fill=col, width=int(2.4 * S))
+        return
+
     pts = [
         (x * S, (y + 14) * S),
         ((x + 8) * S, (y + 6) * S),
@@ -194,29 +209,50 @@ def _dibujar_icono_check(draw: ImageDraw.ImageDraw, cx: int, cy: int, color: str
     )
 
 
-def _dibujar_sparkline_fondo(imagen: Image.Image, y_base: int) -> None:
+def _dibujar_sparkline_fondo(
+    imagen: Image.Image,
+    y_base: int,
+    *,
+    bajista: bool = False,
+) -> None:
     """Dibuja una curva financiera tenue bajo el bloque de precio sin brillo estridente."""
     capa = Image.new("RGBA", imagen.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(capa)
 
-    puntos_rel = [
-        (376, 224),
-        (410, 212),
-        (444, 218),
-        (478, 194),
-        (514, 198),
-        (550, 170),
-        (584, 178),
-        (620, 152),
-        (650, 158),
-        (678, 136),
-    ]
+    if bajista:
+        puntos_rel = [
+            (376, 140),
+            (410, 152),
+            (444, 146),
+            (478, 174),
+            (514, 168),
+            (550, 196),
+            (584, 188),
+            (620, 214),
+            (650, 206),
+            (678, 226),
+        ]
+        color_curva = ROJO_SUAVE
+    else:
+        puntos_rel = [
+            (376, 224),
+            (410, 212),
+            (444, 218),
+            (478, 194),
+            (514, 198),
+            (550, 170),
+            (584, 178),
+            (620, 152),
+            (650, 158),
+            (678, 136),
+        ]
+        color_curva = ESMERALDA_SUAVE
+
     pts = [(px * S, py * S) for px, py in puntos_rel]
     poligono = pts + [(678 * S, y_base * S), (376 * S, y_base * S)]
 
-    # Relleno muy tenue para aportar profundidad editorial sin saturación
-    d.polygon(poligono, fill=_hex_rgba(ESMERALDA_SUAVE, 18))
-    d.line(pts, fill=_hex_rgba(ESMERALDA_SUAVE, 115), width=int(2.4 * S), joint="curve")
+    d.polygon(poligono, fill=_hex_rgba(color_curva, 18))
+    d.line(pts, fill=_hex_rgba(color_curva, 115), width=int(2.4 * S), joint="curve")
     imagen.alpha_composite(capa)
 
 
@@ -273,6 +309,14 @@ def _dibujar_cabecera(draw: ImageDraw.ImageDraw, datos: DatosOpusDCAResumen) -> 
     return y_div
 
 
+def _es_escenario_negativo(datos: DatosOpusDCAResumen) -> bool:
+    return (
+        datos.sesion_activa
+        and datos.pnl_flotante_usdc is not None
+        and round(float(datos.pnl_flotante_usdc), 2) < 0
+    )
+
+
 def _dibujar_hero_precio(
     imagen: Image.Image,
     draw: ImageDraw.ImageDraw,
@@ -280,10 +324,13 @@ def _dibujar_hero_precio(
     datos: DatosOpusDCAResumen,
 ) -> int:
     y_div_fin = 304
-    _dibujar_sparkline_fondo(imagen, y_div_fin)
+    en_negativo = _es_escenario_negativo(datos)
+    _dibujar_sparkline_fondo(imagen, y_div_fin, bajista=en_negativo)
     draw = ImageDraw.Draw(imagen)
 
-    _dibujar_icono_tendencia(draw, 42, 144, ESMERALDA)
+    color_tend = ROJO_SOBRIO if en_negativo else ESMERALDA
+    color_acento_div = ROJO_SUAVE if en_negativo else ESMERALDA_SUAVE
+    _dibujar_icono_tendencia(draw, 42, 144, color_tend, bajista=en_negativo)
     f_lbl = _f("bold", 20)
     f_par = _f("semibold", 15)
     draw.text((78 * S, 142 * S), "PRECIO ACTUAL", font=f_lbl, fill=_hex_rgba("#C5D0D9"), anchor="la")
@@ -312,11 +359,15 @@ def _dibujar_hero_precio(
     )
 
     # Cápsula derecha (distancia a TP o símbolo del par)
+    tri_abajo = False
     if datos.sesion_activa and datos.capa_activa and datos.proximo_tp_distancia_pct is not None:
+        dist_val = round(float(datos.proximo_tp_distancia_pct), 2)
         txt_badge = fmt_pct(datos.proximo_tp_distancia_pct, con_signo=True)
-        color_badge = ESMERALDA
-        fondo_badge = PNL_POS_FONDO
-        borde_badge = PNL_POS_BORDE
+        if dist_val < 0:
+            color_badge, fondo_badge, borde_badge = ROJO_SOBRIO, PNL_NEG_FONDO, PNL_NEG_BORDE
+            tri_abajo = True
+        else:
+            color_badge, fondo_badge, borde_badge = ESMERALDA, PNL_POS_FONDO, PNL_POS_BORDE
         con_triangulo = True
     else:
         txt_badge = datos.simbolo.strip().upper()
@@ -345,10 +396,11 @@ def _dibujar_hero_precio(
     if con_triangulo:
         tx = bx_izq + pad_x
         cy = by_top + badge_h / 2
-        draw.polygon(
-            [(tx, cy + 5 * S), (tx + 11 * S, cy + 5 * S), (tx + 5.5 * S, cy - 5 * S)],
-            fill=_hex_rgba(color_badge),
-        )
+        if tri_abajo:
+            pts_tri = [(tx, cy - 4 * S), (tx + 11 * S, cy - 4 * S), (tx + 5.5 * S, cy + 5 * S)]
+        else:
+            pts_tri = [(tx, cy + 5 * S), (tx + 11 * S, cy + 5 * S), (tx + 5.5 * S, cy - 5 * S)]
+        draw.polygon(pts_tri, fill=_hex_rgba(color_badge))
     draw.text(
         (bx_izq + pad_x + tri_w, by_top + badge_h / 2),
         txt_badge,
@@ -358,7 +410,7 @@ def _dibujar_hero_precio(
     )
 
     draw.line((42 * S, y_div_fin * S, 678 * S, y_div_fin * S), fill=_hex_rgba(DIVISOR), width=int(1.5 * S))
-    draw.line((42 * S, y_div_fin * S, 240 * S, y_div_fin * S), fill=_hex_rgba(ESMERALDA_SUAVE, 150), width=int(1.8 * S))
+    draw.line((42 * S, y_div_fin * S, 240 * S, y_div_fin * S), fill=_hex_rgba(color_acento_div, 150), width=int(1.8 * S))
     return y_div_fin
 
 
@@ -525,15 +577,17 @@ def _dibujar_tarjetas_pnl(
     x_der_0, x_der_1 = 408, 678
     cx_der = (x_der_0 + x_der_1) // 2
     col_flot = _color_pnl(datos.pnl_flotante_usdc)
+    fondo_der, borde_der = _estilo_tarjeta_pnl(datos.pnl_flotante_usdc)
+    flot_neg = round(float(datos.pnl_flotante_usdc), 2) < 0
 
     draw.rounded_rectangle(
         (x_der_0 * S, y_inicio * S, x_der_1 * S, y_fin * S),
         radius=18 * S,
-        fill=_hex_rgba(TARJETA_FONDO),
-        outline=_hex_rgba(TARJETA_BORDE),
-        width=int(1.5 * S),
+        fill=_hex_rgba(fondo_der),
+        outline=_hex_rgba(borde_der),
+        width=int(1.6 * S),
     )
-    _dibujar_icono_tendencia(draw, x_der_0 + 24, y_inicio + 29, ICONO_CLARO)
+    _dibujar_icono_tendencia(draw, x_der_0 + 24, y_inicio + 29, col_flot, bajista=flot_neg)
     draw.text(
         ((x_der_0 + 60) * S, (y_inicio + 36) * S),
         "PNL FLOTANTE",
@@ -547,7 +601,8 @@ def _dibujar_tarjetas_pnl(
 
     if datos.pnl_flotante_pct is not None:
         pct_txt = f"({fmt_pct(datos.pnl_flotante_pct, con_signo=True)})"
-        draw.text((cx_der * S, (y_inicio + 162) * S), pct_txt, font=_f("bold", 25), fill=_hex_rgba(col_flot), anchor="ms")
+        col_pct = _color_pnl(datos.pnl_flotante_pct)
+        draw.text((cx_der * S, (y_inicio + 162) * S), pct_txt, font=_f("bold", 25), fill=_hex_rgba(col_pct), anchor="ms")
 
     return y_fin
 
@@ -577,10 +632,11 @@ def renderizar_opusdca_resumen(datos: DatosOpusDCAResumen) -> bytes:
         width=int(1.6 * S),
     )
 
-    # Tinte ambiental esmeralda muy sutil en el borde superior izquierdo del bloque de precio
+    # Tinte ambiental muy sutil en el borde superior izquierdo del bloque de precio
     glow = Image.new("RGBA", lienzo.size, (0, 0, 0, 0))
     dg = ImageDraw.Draw(glow)
-    dg.ellipse((24 * S, 118 * S, 260 * S, 310 * S), fill=_hex_rgba(ESMERALDA_SUAVE, 20))
+    color_glow = ROJO_SUAVE if _es_escenario_negativo(datos) else ESMERALDA_SUAVE
+    dg.ellipse((24 * S, 118 * S, 260 * S, 310 * S), fill=_hex_rgba(color_glow, 20))
     glow = glow.filter(ImageFilter.GaussianBlur(radius=36 * S))
     lienzo.alpha_composite(glow)
 
