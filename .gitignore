@@ -16,6 +16,5 @@ logs/
 .idea/
 .vscode/
 
-# Tests y caché de pytest
+# Caché de pytest
 .pytest_cache/
-tests/
