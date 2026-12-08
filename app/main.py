@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.health import router as health_router
+from app.api.v1.images import router as images_router
 from app.api.v1.notifications import router as notifications_router
 from app.core.config import settings
 from app.core.database import inicializar_bd
@@ -38,3 +39,4 @@ app = FastAPI(
 
 app.include_router(health_router)
 app.include_router(notifications_router)
+app.include_router(images_router)

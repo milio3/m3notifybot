@@ -1,32 +1,29 @@
-"""Esquemas Pydantic para validación de notificaciones entrantes y salientes."""
+"""Esquemas Pydantic para validación de notificaciones y previsualización de imágenes."""
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class NotificacionEntrada(BaseModel):
-    """Payload de entrada para crear una notificación.
-
-    Campos:
-        source: origen de la notificación (ej. "monitoring", "mi-app").
-        title: título breve del evento.
-        message: cuerpo del mensaje (máximo 4000 caracteres).
-        severity: nivel de severidad (info, warning, critical, success).
-        include_header: indica si se incluye la cabecera estándar en Telegram.
-        message_html: indica si el cuerpo del mensaje ya viene formateado en HTML de Telegram.
-    """
+    """Payload de entrada para crear una notificación."""
 
     source: str = Field(
-        ..., min_length=1, max_length=100,
+        ...,
+        min_length=1,
+        max_length=100,
         description="Origen de la notificación",
     )
     title: str = Field(
-        ..., min_length=1, max_length=200,
+        ...,
+        min_length=1,
+        max_length=200,
         description="Título de la notificación",
     )
     message: str = Field(
-        ..., min_length=1, max_length=4000,
+        ...,
+        min_length=1,
+        max_length=4000,
         description="Cuerpo del mensaje",
     )
     severity: Literal["info", "warning", "critical", "success"] = Field(
@@ -41,6 +38,25 @@ class NotificacionEntrada(BaseModel):
         default=False,
         description="Si es True, permite etiquetas HTML de Telegram en el cuerpo sin escapar",
     )
+    template: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        description="Identificador opcional de plantilla visual (sendPhoto)",
+    )
+    template_data: dict[str, Any] | None = Field(
+        default=None,
+        description="Datos estructurados requeridos cuando se especifica template",
+    )
+
+    @model_validator(mode="after")
+    def validar_pareja_plantilla(self) -> "NotificacionEntrada":
+        """Exige informar conjuntamente template y template_data."""
+        if (self.template is None) != (self.template_data is None):
+            raise ValueError(
+                "Los campos 'template' y 'template_data' deben enviarse juntos"
+            )
+        return self
 
 
 class NotificacionRespuesta(BaseModel):
@@ -50,3 +66,10 @@ class NotificacionRespuesta(BaseModel):
     id: int
 
     model_config = {"from_attributes": True}
+
+
+class PrevisualizacionImagenEntrada(BaseModel):
+    """Payload para generar una previsualización PNG sin enviarla a Telegram."""
+
+    template: str = Field(..., min_length=1, max_length=64)
+    template_data: dict[str, Any]
