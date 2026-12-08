@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     """Parámetros de configuración de la aplicación."""
 
     PROJECT_NAME: str = "m3notifybot"
-    VERSION: ClassVar[str] = "0.4.1"
+    VERSION: ClassVar[str] = "0.4.2"
     DEBUG: bool = False
 
     TELEGRAM_BOT_TOKEN: str
